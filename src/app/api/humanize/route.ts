@@ -87,24 +87,16 @@ export async function POST(request: NextRequest) {
         stages.push(`Stage 4: Detection API unavailable, using local score = ${aiScore}%`);
       }
 
-      // Stage 5: If AI score > 10%, pass through Undetectable humanizer
-      if (aiScore > 10) {
-        try {
-          stages.push(`Stage 5: AI score ${aiScore}% > 10% threshold - sending to Undetectable humanizer`);
-          const humanizedViaAPI = await humanizeViaAPI(currentText);
-          currentText = humanizedViaAPI;
-          stages.push("Stage 5: Undetectable humanization complete");
-
-          // Stage 6: Apply Reddit-specific adjustments on top of API humanization
-          currentText = humanizeForReddit(currentText, item.type);
-          stages.push("Stage 6: Reddit-specific post-processing applied");
-        } catch (err) {
-          stages.push(`Stage 5: API humanization failed - ${err instanceof Error ? err.message : "unknown error"}`);
-          currentText = humanizeForReddit(currentText, item.type);
-          stages.push("Stage 5 (fallback): Additional local humanization applied");
-        }
+      // Stage 5: If AI score is high, apply additional local passes only
+      // We do NOT use the Undetectable API for rewriting — it destroys meaning/structure
+      // Instead, run local phrase-swap humanizer additional times
+      if (aiScore > 15) {
+        stages.push(`Stage 5: AI score ${aiScore}% > 15% - applying additional local humanization passes`);
+        currentText = humanizeForReddit(currentText, item.type);
+        currentText = humanizeForReddit(currentText, item.type);
+        stages.push("Stage 5: Two additional local passes applied (structure preserved)");
       } else {
-        stages.push(`Stage 5: AI score ${aiScore}% <= 10% threshold - no API humanization needed`);
+        stages.push(`Stage 5: AI score ${aiScore}% <= 15% - content is clean`);
       }
 
       // Stage 7: Final detection check

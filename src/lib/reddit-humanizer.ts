@@ -161,123 +161,24 @@ const AI_TO_REDDIT_REPLACEMENTS: [RegExp, string[]][] = [
   [/\btruly\b/gi, ["really", "legit", "actually"]],
 ];
 
-// Introduces natural human imperfections
+// Minimal imperfections — only lowercase a sentence start occasionally
+// No typos, no double spaces, no structural changes
 function addHumanImperfections(text: string): string {
-  let result = text;
-
-  // Occasionally skip capitalization at start of sentences (10% chance per sentence)
-  const sentences = result.split(/(?<=[.!?])\s+/);
-  result = sentences
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  const result = sentences
     .map((s, i) => {
-      if (i > 0 && Math.random() < 0.08) {
+      if (i > 0 && Math.random() < 0.05) {
         return s.charAt(0).toLowerCase() + s.slice(1);
       }
       return s;
     })
     .join(" ");
-
-  // Add occasional double spaces (mimics phone typing)
-  if (Math.random() < 0.15) {
-    const words = result.split(" ");
-    const idx = Math.floor(Math.random() * (words.length - 1));
-    words[idx] = words[idx] + " ";
-    result = words.join(" ");
-  }
-
-  // Occasionally use common typo patterns (very subtle)
-  const typoPatterns: [RegExp, string, number][] = [
-    [/\bthe\b/g, "teh", 0.02],
-    [/\bthat\b/g, "taht", 0.015],
-    [/\bwith\b/g, "wiht", 0.015],
-    [/\bjust\b/g, "jsut", 0.02],
-    [/\babout\b/g, "abuot", 0.015],
-  ];
-
-  // Apply max 1 typo per text block
-  let typoApplied = false;
-  for (const [pattern, replacement, probability] of typoPatterns) {
-    if (!typoApplied && Math.random() < probability) {
-      const matches = result.match(pattern);
-      if (matches && matches.length > 0) {
-        // Replace only the first occurrence
-        result = result.replace(pattern, (match, offset) => {
-          if (!typoApplied && Math.random() < 0.5) {
-            typoApplied = true;
-            return replacement;
-          }
-          return match;
-        });
-      }
-    }
-  }
-
   return result;
 }
 
-// Adjusts sentence length variation to match Reddit patterns
+// No-op: we no longer modify sentence structure to preserve meaning and length
 function adjustSentenceVariation(text: string): string {
-  const sentences = text.split(/(?<=[.!?])\s+/);
-
-  if (sentences.length <= 2) return text;
-
-  // Reddit posts have high burstiness - mix of very short and medium sentences
-  // AI tends to produce uniform sentence lengths
-  const result: string[] = [];
-  let brokeOne = false;
-  let mergedOne = false;
-  let shortenedOne = false;
-
-  for (let i = 0; i < sentences.length; i++) {
-    const sentence = sentences[i];
-    const words = sentence.split(" ");
-
-    // Deterministically break at least one long sentence for burstiness
-    const shouldBreak = words.length > 15 && (!brokeOne || Math.random() < 0.5);
-    if (shouldBreak) {
-      const breakWords = ["and", "but", "so", "because", "which", "where", "when", "that", "while", "as", "yet"];
-      let breakIdx = -1;
-
-      for (let j = Math.floor(words.length * 0.25); j <= Math.floor(words.length * 0.75) && j < words.length; j++) {
-        if (breakWords.includes(words[j]?.toLowerCase())) {
-          breakIdx = j;
-          break;
-        }
-      }
-
-      if (breakIdx > 0) {
-        const first = words.slice(0, breakIdx).join(" ") + ".";
-        const second = words.slice(breakIdx).join(" ");
-        result.push(first);
-        result.push(second.charAt(0).toUpperCase() + second.slice(1));
-        brokeOne = true;
-        continue;
-      }
-    }
-
-    // Deterministically merge at least one pair of short sentences
-    const shouldMerge = words.length < 8 && i + 1 < sentences.length && 
-      sentences[i + 1].split(" ").length < 12 && (!mergedOne || Math.random() < 0.3);
-    if (shouldMerge) {
-      result.push(sentence.replace(/[.!?]$/, "") + " - " + sentences[i + 1].charAt(0).toLowerCase() + sentences[i + 1].slice(1));
-      mergedOne = true;
-      i++;
-      continue;
-    }
-
-    // Deterministically shorten at least one medium sentence
-    if (words.length > 12 && !shortenedOne) {
-      const commaIdx = sentence.lastIndexOf(",");
-      if (commaIdx > sentence.length * 0.4 && commaIdx < sentence.length * 0.85) {
-        result.push(sentence.slice(0, commaIdx) + ".");
-        shortenedOne = true;
-        continue;
-      }
-    }
-
-    result.push(sentence);
-  }
-
-  return result.join(" ");
+  return text;
 }
 
 // Adds Reddit-style casual connectors between paragraphs
