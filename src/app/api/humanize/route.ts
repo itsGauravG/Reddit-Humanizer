@@ -87,14 +87,29 @@ export async function POST(request: NextRequest) {
         stages.push(`Stage 4: Detection API unavailable, using local score = ${aiScore}%`);
       }
 
-      // Stage 5: If AI score is high, apply additional local passes only
-      // We do NOT use the Undetectable API for rewriting — it destroys meaning/structure
-      // Instead, run local phrase-swap humanizer additional times
-      if (aiScore > 15) {
-        stages.push(`Stage 5: AI score ${aiScore}% > 15% - applying additional local humanization passes`);
+      // Stage 5: If AI score is high, use Undetectable API (paragraph-by-paragraph, meaning-validated)
+      // API now uses "Balanced" strength and validates each paragraph for meaning preservation
+      if (aiScore > 30) {
+        try {
+          stages.push(`Stage 5: AI score ${aiScore}% > 30% - sending to Undetectable humanizer (structure-preserving mode)`);
+          const humanizedViaAPIResult = await humanizeViaAPI(currentText);
+          currentText = humanizedViaAPIResult;
+          stages.push("Stage 5: Undetectable humanization complete (paragraph-by-paragraph, meaning validated)");
+
+          // Stage 6: Light local pass for any remaining AI patterns
+          currentText = humanizeForReddit(currentText, item.type);
+          stages.push("Stage 6: Local post-processing applied");
+        } catch (err) {
+          stages.push(`Stage 5: API humanization failed - ${err instanceof Error ? err.message : "unknown error"}`);
+          // Fallback: extra local passes
+          currentText = humanizeForReddit(currentText, item.type);
+          stages.push("Stage 5 (fallback): Additional local humanization applied");
+        }
+      } else if (aiScore > 15) {
+        // Medium score: just apply extra local passes
+        stages.push(`Stage 5: AI score ${aiScore}% (15-30%) - applying extra local passes`);
         currentText = humanizeForReddit(currentText, item.type);
-        currentText = humanizeForReddit(currentText, item.type);
-        stages.push("Stage 5: Two additional local passes applied (structure preserved)");
+        stages.push("Stage 5: Extra local pass applied");
       } else {
         stages.push(`Stage 5: AI score ${aiScore}% <= 15% - content is clean`);
       }

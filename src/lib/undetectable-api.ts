@@ -134,7 +134,7 @@ export async function submitForHumanization(text: string): Promise<string> {
       content: text,
       readability: "High School",
       purpose: "General Writing",
-      strength: "More Human",
+      strength: "Balanced",
       model: "v11",
     }),
   });
@@ -179,7 +179,7 @@ export async function retrieveHumanizedDocument(documentId: string): Promise<Hum
 }
 
 // Full humanization flow with polling
-export async function humanizeViaAPI(text: string): Promise<string> {
+async function humanizeSingleChunk(text: string): Promise<string> {
   const docId = await submitForHumanization(text);
 
   // Poll for results (max 60 seconds - humanization takes longer)
@@ -191,6 +191,51 @@ export async function humanizeViaAPI(text: string): Promise<string> {
   }
 
   throw new Error("Humanization timed out");
+}
+
+// Check if API output preserved the original meaning (word overlap)
+function checkMeaningPreserved(original: string, humanized: string): boolean {
+  const origWords = new Set(original.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+  const humWords = new Set(humanized.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+  let overlap = 0;
+  for (const w of origWords) {
+    if (humWords.has(w)) overlap++;
+  }
+  // At least 40% of key words should be preserved
+  const ratio = origWords.size > 0 ? overlap / origWords.size : 1;
+  return ratio >= 0.4;
+}
+
+// Structure-preserving humanization: process paragraph by paragraph
+// If API changes a paragraph too much, keep the original
+export async function humanizeViaAPI(text: string): Promise<string> {
+  const paragraphs = text.split(/\n\n/);
+  const results: string[] = [];
+
+  for (const paragraph of paragraphs) {
+    const trimmed = paragraph.trim();
+    // Skip very short paragraphs (they don't need humanization)
+    if (trimmed.length < 50) {
+      results.push(trimmed);
+      continue;
+    }
+
+    try {
+      const humanized = await humanizeSingleChunk(trimmed);
+      // Validate: if API destroyed meaning, keep original
+      if (checkMeaningPreserved(trimmed, humanized)) {
+        results.push(humanized);
+      } else {
+        // API changed too much — keep original paragraph
+        results.push(trimmed);
+      }
+    } catch {
+      // If humanization fails for this paragraph, keep original
+      results.push(trimmed);
+    }
+  }
+
+  return results.join("\n\n");
 }
 
 // Check user credits
